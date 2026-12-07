@@ -1,6 +1,6 @@
 # Установка LaraZillow
 
-Инструкция для локального запуска проекта на Laravel 11, Inertia и Vue 3 через Laravel Sail.
+Инструкция для локального запуска проекта на Laravel 12, Inertia и Vue 3 через Laravel Sail.
 
 ## Требования
 
@@ -12,13 +12,16 @@
 
 ## Установка проекта
 
-Если проект был клонирован из Git, установите PHP-зависимости внутри контейнера:
+Если проект был клонирован из Git и `vendor/` уже существует, установите PHP-зависимости внутри контейнера:
 
 ```bash
 ./vendor/bin/sail composer install
 ```
 
 Для запуска Sail в проекте должны быть доступны `vendor/bin/sail` и Docker Desktop.
+
+Если каталога `vendor/` нет, сначала выполните `composer install` локально, чтобы
+получить `vendor/bin/sail`, или используйте стандартный скрипт установки Sail.
 
 Создайте файл окружения и сгенерируйте ключ приложения:
 
@@ -74,13 +77,36 @@ DB_PASSWORD=password
 ./vendor/bin/sail npm install
 ```
 
-Если зависимости Inertia и Vue ещё не добавлены в `package.json`, установите их:
+Если зависимости Inertia и Vue ещё не добавлены в `package.json`, установите их.
+Серверный адаптер устанавливается через Composer, остальные пакеты — через npm:
 
 ```bash
-./vendor/bin/sail npm install vue @vue/compiler-sfc
-./vendor/bin/sail npm install @inertiajs/vue3
-./vendor/bin/sail npm install --save-dev @inertiajs/vite
+# Серверный адаптер Inertia для Laravel.
+./vendor/bin/sail composer require inertiajs/inertia-laravel
+
+# Vue 3, компилятор SFC и клиентский адаптер Inertia.
+./vendor/bin/sail npm install vue @vue/compiler-sfc @inertiajs/vue3
+
+# Vite-интеграция Inertia и Vue-плагин для vite.config.js.
+./vendor/bin/sail npm install --save-dev @inertiajs/vite @vitejs/plugin-vue
+
+# Production-сборка фронтенда.
+./vendor/bin/sail npm run build
 ```
+
+Не смешивайте локальные команды `composer`/`npm` с командами Sail для одного
+набора зависимостей. В контейнере Sail устанавливаются Linux-зависимости, а на
+macOS — macOS-зависимости. Смешивание `node_modules` может привести к ошибкам
+нативных пакетов Rollup или esbuild.
+
+Назначение пакетов:
+
+- `inertiajs/inertia-laravel` — серверная интеграция с Laravel и класс `Inertia\Inertia`;
+- `@inertiajs/vue3` — клиентский адаптер Inertia для Vue 3;
+- `@inertiajs/vite` — интеграция Inertia с Vite;
+- `@vitejs/plugin-vue` — поддержка Vue-компонентов в Vite;
+- `vue` — Vue 3;
+- `@vue/compiler-sfc` — компиляция Vue Single-File Components (`*.vue`).
 
 ### `resources/js/app.js`
 
@@ -93,17 +119,17 @@ import { resolvePageComponent } from "laravel-vite-plugin/inertia-helpers";
 import { createApp, h } from "vue";
 
 createInertiaApp({
-	title: (title) => `${title} - Laravel`,
-	resolve: (name) =>
-		resolvePageComponent(
-			`./Pages/${name}.vue`,
-			import.meta.glob("./Pages/**/*.vue"),
-		),
-	setup({ el, App, props, plugin }) {
-		createApp({ render: () => h(App, props) })
-			.use(plugin)
-			.mount(el);
-	},
+  title: (title) => `${title} - Laravel`,
+  resolve: (name) =>
+    resolvePageComponent(
+      `./Pages/${name}.vue`,
+      import.meta.glob("./Pages/**/*.vue"),
+    ),
+  setup({ el, App, props, plugin }) {
+    createApp({ render: () => h(App, props) })
+      .use(plugin)
+      .mount(el);
+  },
 });
 ```
 
@@ -116,27 +142,35 @@ createInertiaApp({
 
 ### `vite.config.js`
 
-Это конфигурация Vite. Laravel Vite Plugin обрабатывает CSS и JavaScript, а Vue Plugin позволяет Vite компилировать файлы `.vue`.
+Это конфигурация Vite. Laravel Vite Plugin обрабатывает CSS и JavaScript, Tailwind Vite Plugin — Tailwind CSS, а Vue Plugin позволяет Vite компилировать файлы `.vue`.
 
 ```js
 import { defineConfig } from "vite";
 import laravel from "laravel-vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 
 export default defineConfig({
-	plugins: [
-		laravel({
-			input: ["resources/css/app.css", "resources/js/app.js"],
-			refresh: true,
-		}),
-		vue(),
-	],
+  plugins: [
+    laravel({
+      input: ["resources/css/app.css", "resources/js/app.js"],
+      refresh: true,
+    }),
+    tailwindcss(),
+    vue(),
+  ],
 });
 ```
 
 `input` указывает входные файлы сборки. Параметр `refresh: true` перезагружает страницу после изменения серверных файлов Laravel.
 
 ### `app/Http/Middleware/HandleInertiaRequests.php`
+
+Создайте middleware командой:
+
+```bash
+./vendor/bin/sail artisan inertia:middleware
+```
 
 Middleware добавляет Inertia-обработку к web-маршрутам Laravel. Свойство `$rootView` указывает Blade-шаблон, в который Inertia вставляет Vue-приложение.
 
@@ -164,6 +198,32 @@ class HandleInertiaRequests extends Middleware
 		];
 	}
 }
+```
+
+Зарегистрируйте middleware в `bootstrap/app.php`:
+
+```php
+<?php
+
+use App\Http\Middleware\HandleInertiaRequests;
+use Illuminate\Foundation\Application;
+use Illuminate\Foundation\Configuration\Exceptions;
+use Illuminate\Foundation\Configuration\Middleware;
+
+return Application::configure(basePath: dirname(__DIR__))
+	->withRouting(
+		web: __DIR__.'/../routes/web.php',
+		commands: __DIR__.'/../routes/console.php',
+		health: '/up',
+	)
+	->withMiddleware(function (Middleware $middleware): void {
+		$middleware->web(append: [
+			HandleInertiaRequests::class,
+		]);
+	})
+	->withExceptions(function (Exceptions $exceptions): void {
+		//
+	})->create();
 ```
 
 Метод `share` используется для передачи общих данных во все Vue-страницы. Например, туда можно добавить текущего пользователя:
@@ -221,7 +281,7 @@ import { Head } from "@inertiajs/vue3";
 				Find a place that feels like home.
 			</h1>
 			<p class="mt-6 max-w-xl text-lg leading-8 text-slate-300">
-				Your Laravel 11, Inertia and Vue 3 application is ready.
+				Your Laravel 12, Inertia and Vue 3 application is ready.
 			</p>
 		</div>
 	</main>
