@@ -1,13 +1,9 @@
 <template>
-    Hello, World! <b>{{ counter }}</b>
+    <Link href="/hello">Go to Show</Link>
+    <hr />
+    Main page!
 </template>
 
 <script setup>
-import { ref } from "vue";
-
-const counter = ref(0);
-
-setInterval(() => {
-    counter.value++;
-}, 1000);
+import { Link } from "@inertiajs/vue3";
 </script>
