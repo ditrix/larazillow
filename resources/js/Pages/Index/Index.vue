@@ -1,9 +1,17 @@
 <template>
-    <Link href="/hello">Go to Show</Link>
-    <hr />
-    Main page!
+  <div class="text-blue-700">
+    Main page! {{ message }}
+  </div>
 </template>
 
 <script setup>
-import { Link } from "@inertiajs/vue3";
+defineProps({
+    message: { type: String, default: "unset" },
+});
+</script>
+<script>
+import MainLayout from "@/Layouts/MainLayout.vue";
+export default {
+    layout: MainLayout,
+};
 </script>

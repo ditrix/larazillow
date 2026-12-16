@@ -1,8 +1,11 @@
 <template>
-    <Link href="/">Go to Index</Link>
-    <hr />
-    It's a show page!
+  <div class="text-red-700">
+    <h2>Show page!</h2>
+  </div>
 </template>
-<script setup>
-import { Link } from "@inertiajs/vue3";
+<script>
+import MainLayout from "@/Layouts/MainLayout.vue";
+export default {
+    layout: MainLayout,
+};
 </script>
