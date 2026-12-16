@@ -1,15 +1,13 @@
 <template>
-  <Link href="/">
-    Index
-  </Link>&nbsp;
-  <Link href="/hello">
-    Show
-  </Link>
-  <hr>
-  <br>
-  Timer: {{ timer }}
-  <hr>
-  <slot>Default</slot>
+    <main class="px-6 py-6">
+        <Link class="text-blue-500" href="/"> Index </Link>&nbsp;
+        <Link class="text-blue-500" href="/hello"> Show </Link>
+        <hr />
+        Timer: {{ timer }}
+        <br />
+        <hr />
+        <slot>Default</slot>
+    </main>
 </template>
 <script setup>
 import { Link } from "@inertiajs/vue3";

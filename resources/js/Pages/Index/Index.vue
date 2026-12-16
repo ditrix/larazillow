@@ -1,7 +1,5 @@
 <template>
-  <div class="text-blue-700">
-    Main page! {{ message }}
-  </div>
+    <div class="text-green-700">Main page! {{ message }}</div>
 </template>
 
 <script setup>
